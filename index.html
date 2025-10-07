@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>КудаПоложил — семейный инвентарь</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta name="theme-color" content="#b59478">
+  <style>
+    :root{--bg:#f7f7f7;--card:#ffffff;--text:#1d1d1b;--muted:#6b6b6b;--accent:#b59478;--line:#e6e6e6}
+    *{box-sizing:border-box}
+    body{margin:0;font:16px/1.4 system-ui,Segoe UI,Roboto,Inter,Arial,sans-serif;background:var(--bg);color:var(--text)}
+    header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(--line);z-index:10}
+    header .wrap{max-width:980px;margin:auto;padding:10px 16px;display:flex;gap:10px;align-items:center}
+    header h1{font-size:18px;margin:0 4px 0 0;font-weight:700;white-space:nowrap}
+    input[type="search"]{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+    .btn{border:1px solid var(--line);background:var(--card);padding:8px 12px;border-radius:12px;cursor:pointer}
+    .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+    .btn.ghost{border-color:transparent}
+    main{max-width:980px;margin:18px auto;padding:0 16px 80px}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+    .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+    .card .pad{padding:12px}
+    .path{font-size:12px;color:var(--muted)}
+    .name{font-weight:700;margin:6px 0}
+    .muted{color:var(--muted);font-size:13px}
+    .row{display:flex;gap:8px}
+    .row>label{flex:1;display:flex;flex-direction:column;font-size:13px}
+    select,input,textarea{padding:8px;border:1px solid var(--line);border-radius:10px}
+    textarea{min-height:70px}
+    dialog{border:none;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.15);max-width:680px;width:clamp(320px,90vw,680px)}
+    dialog .head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:10px 14px}
+    dialog .content{padding:14px}
+    dialog .actions{display:flex;gap:8px;justify-content:flex-end;padding:10px 14px;border-top:1px solid var(--line)}
+    .pill{display:inline-block;background:#eee;border-radius:999px;padding:2px 8px;font-size:12px;margin-right:4px}
+    footer{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line)}
+    footer .wrap{max-width:980px;margin:auto;padding:10px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .hint{font-size:12px;color:var(--muted)}
+    #auth{max-width:420px;margin:40px auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+    #auth h2{margin:0 0 8px}
+    #auth .row{margin:6px 0}
+    #userbar{display:flex;gap:8px;align-items:center}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>КудаПоложил</h1>
+      <input id="q" type="search" placeholder="Поиск: например, джинсы, отвертка…" />
+      <button class="btn" id="btn-manage">Структура</button>
+      <button class="btn primary" id="btn-add">Добавить вещь</button>
+      <div id="userbar" style="margin-left:auto"></div>
+    </div>
+  </header>
+
+  <main>
+    <section id="auth" hidden>
+      <h2>Вход</h2>
+      <div class="row"><label>E‑mail (псевдо): <input id="login-email" placeholder="eva@family.local"/></label></div>
+      <div class="row"><label>Пароль: <input id="login-pass" type="password"/></label></div>
+      <div class="row"><button class="btn primary" id="btn-login">Войти</button></div>
+      <div class="hint">Доступ только для членов семьи. Используйте заранее выданный логин/пароль.</div>
+    </section>
+
+    <div class="toolbar">
+      <span class="hint">Иерархия: Объект → Помещение → Место хранения. Все данные синхронизируются через облако. Фото пока отключены.</span>
+    </div>
+    <div class="cards" id="list"></div>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <button class="btn" id="btn-export">Экспорт JSON</button>
+      <label class="btn" for="importFile">Импорт JSON<input id="importFile" type="file" accept="application/json" hidden></label>
+      <span class="hint">PWA: можно добавить на главный экран.</span>
+    </div>
+  </footer>
+
+  <!-- Диалог: добавление вещи -->
+  <dialog id="dlg-item">
+    <div class="head"><strong id="dlg-item-title">Новая вещь</strong><button class="btn ghost" onclick="this.closest('dialog').close()">✕</button></div>
+    <div class="content">
+      <div class="row">
+        <label>Объект
+          <div class="row">
+            <select id="item-site"></select>
+            <button class="btn" onclick="quickAddSite()">+ Новый</button>
+          </div>
+        </label>
+      </div>
+      <div class="row">
+        <label>Помещение
+          <div class="row">
+            <select id="item-room"></select>
+            <button class="btn" onclick="quickAddRoom()">+ Новое</button>
+          </div>
+        </label>
+      </div>
+      <div class="row">
+        <label>Место хранения
+          <div class="row">
+            <select id="item-spot"></select>
+            <button class="btn" onclick="quickAddSpot()">+ Новое</button>
+          </div>
+        </label>
+      </div>
+      <div class="row">
+        <label>Название вещи<input id="item-name" placeholder="Например, Джинсы чёрные клёш"/></label>
+      </div>
+      <div class="row">
+        <label>Теги (через запятую)<input id="item-tags" placeholder="одежда, джинсы"/></label>
+      </div>
+      <div class="row">
+        <label>Комментарий<textarea id="item-notes" placeholder="Размер, бренд, примечания…"></textarea></label>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn" onclick="saveItem()">Сохранить</button>
+    </div>
+  </dialog>
+
+  <!-- Диалог управления структурой -->
+  <dialog id="dlg-struct">
+    <div class="head"><strong>Структура: объекты → помещения → места</strong><button class="btn ghost" onclick="this.closest('dialog').close()">✕</button></div>
+    <div class="content">
+      <section>
+        <h3>Объекты</h3>
+        <div class="row">
+          <input id="site-name" placeholder="Напр. Квартира городская"/>
+          <button class="btn" onclick="addSite()">Добавить</button>
+        </div>
+        <div id="sites"></div>
+      </section>
+      <hr/>
+      <section>
+        <h3>Помещения</h3>
+        <div class="row">
+          <select id="rooms-site"></select>
+          <input id="room-name" placeholder="Напр. Кухня"/>
+          <button class="btn" onclick="addRoom()">Добавить</button>
+        </div>
+        <div id="rooms"></div>
+      </section>
+      <hr/>
+      <section>
+        <h3>Места хранения</h3>
+        <div class="row">
+          <select id="spots-room"></select>
+          <input id="spot-name" placeholder="Напр. Шкаф №3 — верхняя секция"/>
+          <button class="btn" onclick="addSpot()">Добавить</button>
+        </div>
+        <div id="spots"></div>
+      </section>
+    </div>
+  </dialog>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js');
+      });
+    }
+  </script>
+
+  <!-- Firebase SDK -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+    import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+    import { getFirestore, collection, doc, getDocs, addDoc, setDoc, updateDoc, deleteDoc, query, where, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+    // Web Config (из твоего проекта)
+    const firebaseConfig = { apiKey: "AIzaSyCRjtQ_1iXHYRL2ziTDO0EoWBhky_NqFB8", authDomain: "kudapolozhil.firebaseapp.com", projectId: "kudapolozhil", storageBucket: "kudapolozhil.firebasestorage.app", messagingSenderId: "281970969745", appId: "1:281970969745:web:58f0405b596e821afdc330" };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const FAMILY_ID = 'family-kp';
+
+    const $ = (sel)=>document.querySelector(sel);
+    function el(tag, attrs={}, ...kids){ const n=document.createElement(tag); Object.entries(attrs).forEach(([k,v])=>{ if(k==='class') n.className=v; else if(k==='html') n.innerHTML=v; else n.setAttribute(k,v);}); kids.forEach(k=>{ if(k==null) return; if(typeof k==='string') n.appendChild(document.createTextNode(k)); else n.appendChild(k)}); return n; }
+    function opt(v, t){ const o=document.createElement('option'); o.value=v; o.textContent=t; return o; }
+
+    function renderUserBar(user){
+      const bar = $('#userbar'); bar.innerHTML='';
+      if(!user){ bar.appendChild(el('span',{class:'muted'}, 'Не вошли')); return; }
+      const email = user.email || 'user';
+      bar.appendChild(el('span',{class:'muted'}, email));
+      bar.appendChild(el('button',{class:'btn',onclick:()=>signOut(auth)},'Выйти'));
+    }
+
+    $('#btn-login').addEventListener('click', async ()=>{
+      const email = $('#login-email').value.trim();
+      const pass = $('#login-pass').value.trim();
+      if(!email||!pass) return alert('Введите e‑mail и пароль');
+      try{ await signInWithEmailAndPassword(auth, email, pass); }catch(e){ alert('Ошибка входа: '+e.message); }
+    });
+
+    onAuthStateChanged(auth, async user=>{
+      renderUserBar(user);
+      if(user){ $('#auth').hidden = true; await refresh(); }
+      else { $('#auth').hidden = false; $('#list').innerHTML=''; }
+    });
+
+    let cache = {sites:[], rooms:[], spots:[], items:[]};
+
+    async function loadAll(){
+      const sites = await getDocs(query(collection(db,'sites'), where('familyId','==',FAMILY_ID)));
+      const rooms = await getDocs(query(collection(db,'rooms'), where('familyId','==',FAMILY_ID)));
+      const spots = await getDocs(query(collection(db,'spots'), where('familyId','==',FAMILY_ID)));
+      const items = await getDocs(query(collection(db,'items'), where('familyId','==',FAMILY_ID)));
+      cache.sites = sites.docs.map(d=>({id:d.id, ...d.data()}));
+      cache.rooms = rooms.docs.map(d=>({id:d.id, ...d.data()}));
+      cache.spots = spots.docs.map(d=>({id:d.id, ...d.data()}));
+      cache.items = items.docs.map(d=>({id:d.id, ...d.data()}));
+    }
+
+    function findSite(id){ return cache.sites.find(x=>x.id==id); }
+    function findRoom(id){ return cache.rooms.find(x=>x.id==id); }
+    function findSpot(id){ return cache.spots.find(x=>x.id==id); }
+
+    async function refresh(){ await loadAll(); renderList(); fillStructPanels(); fillItemSelectors(); }
+
+    function renderList(){
+      const q = $('#q').value.trim().toLowerCase();
+      const root = $('#list'); root.innerHTML='';
+      const items = cache.items.filter(it=>{
+        if(!q) return true; const hay=[it.name,it.notes,it.tags].filter(Boolean).join(' ').toLowerCase(); return hay.includes(q);
+      }).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+      if(items.length===0){ root.appendChild(el('div',{class:'muted',style:'padding:20px'}, 'Ничего не найдено.')); return; }
+      for(const it of items){
+        const site = findSite(it.siteId); const room = findRoom(it.roomId); const spot = findSpot(it.spotId);
+        const card = el('div',{class:'card'});
+        const pad = el('div',{class:'pad'});
+        pad.appendChild(el('div',{class:'path'}, `${site?site.name:'?'} › ${room?room.name:'?'} › ${spot?spot.name:'?'}`));
+        pad.appendChild(el('div',{class:'name'}, it.name || 'Без названия'));
+        if(it.tags){ const tags=it.tags.split(',').map(s=>s.trim()).filter(Boolean); const tWrap=el('div'); tags.forEach(t=>tWrap.appendChild(el('span',{class:'pill'},t))); pad.appendChild(tWrap); }
+        if(it.notes) pad.appendChild(el('div',{class:'muted'}, it.notes));
+        const actions = el('div',{class:'row',style:'margin-top:8px'});
+        actions.appendChild(el('button',{class:'btn',onclick:()=>editItem(it.id)},'Редактировать'));
+        actions.appendChild(el('button',{class:'btn',onclick:()=>removeItem(it.id)},'Удалить'));
+        pad.appendChild(actions); card.appendChild(pad); root.appendChild(card);
+      }
+    }
+
+    function fillItemSelectors(selected={}){
+      const siteSel=$('#item-site'); siteSel.innerHTML=''; cache.sites.forEach(s=>siteSel.appendChild(opt(s.id,s.name))); if(selected.siteId) siteSel.value=selected.siteId;
+      fillRoomsForSite(); if(selected.roomId) $('#item-room').value=selected.roomId; fillSpotsForRoom(); if(selected.spotId) $('#item-spot').value=selected.spotId;
+    }
+    function fillRoomsForSite(){ const siteId=$('#item-site').value; const roomSel=$('#item-room'); roomSel.innerHTML=''; cache.rooms.filter(r=>r.siteId==siteId).forEach(r=>roomSel.appendChild(opt(r.id,r.name))); }
+    function fillSpotsForRoom(){ const roomId=$('#item-room').value; const spotSel=$('#item-spot'); spotSel.innerHTML=''; cache.spots.filter(s=>s.roomId==roomId).forEach(s=>spotSel.appendChild(opt(s.id,s.name))); }
+    document.addEventListener('change', e=>{ if(e.target.id==='item-site'){ fillRoomsForSite(); fillSpotsForRoom(); } if(e.target.id==='item-room'){ fillSpotsForRoom(); } });
+
+    async function quickAddSite(){ const name=prompt('Название объекта:'); if(!name) return; await addSiteRecord(name); await refresh(); $('#item-site').value = cache.sites.find(s=>s.name===name).id; fillRoomsForSite(); fillSpotsForRoom(); }
+    async function quickAddRoom(){ const siteId=$('#item-site').value; if(!siteId) return alert('Сначала выберите объект'); const name=prompt('Название помещения:'); if(!name) return; await addRoomRecord(siteId,name); await refresh(); const room=cache.rooms.find(r=>r.name===name && r.siteId===siteId); $('#item-room').value=room.id; fillSpotsForRoom(); }
+    async function quickAddSpot(){ const roomId=$('#item-room').value; if(!roomId) return alert('Сначала выберите помещение'); const name=prompt('Место хранения:'); if(!name) return; await addSpotRecord(roomId,name); await refresh(); const spot=cache.spots.find(s=>s.name===name && s.roomId===roomId); $('#item-spot').value=spot.id; }
+
+    async function addSiteRecord(name){ await addDoc(collection(db,'sites'), {familyId:FAMILY_ID, name, createdAt:serverTimestamp()}); }
+    async function addRoomRecord(siteId,name){ await addDoc(collection(db,'rooms'), {familyId:FAMILY_ID, siteId, name, createdAt:serverTimestamp()}); }
+    async function addSpotRecord(roomId,name){ await addDoc(collection(db,'spots'), {familyId:FAMILY_ID, roomId, name, createdAt:serverTimestamp()}); }
+
+    async function addSite(){ const name=$('#site-name').value.trim(); if(!name) return; await addSiteRecord(name); $('#site-name').value=''; await refresh(); }
+    async function addRoom(){ const siteId=$('#rooms-site').value; const name=$('#room-name').value.trim(); if(!siteId||!name) return; await addRoomRecord(siteId,name); $('#room-name').value=''; await refresh(); }
+    async function addSpot(){ const roomId=$('#spots-room').value; const name=$('#spot-name').value.trim(); if(!roomId||!name) return; await addSpotRecord(roomId,name); $('#spot-name').value=''; await refresh(); }
+
+    function fillStructPanels(){
+      const sitesDiv=$('#sites'); sitesDiv.innerHTML=''; cache.sites.forEach(s=>{ const row=el('div',{}, `• ${s.name} `, el('button',{class:'btn',onclick:()=>rename('sites',s.id,s.name)},'Переименовать'), el('button',{class:'btn',onclick:()=>confirmDelSite(s.id)},'Удалить')); sitesDiv.appendChild(row); });
+      const roomsSiteSel=$('#rooms-site'); roomsSiteSel.innerHTML=''; cache.sites.forEach(s=>roomsSiteSel.appendChild(opt(s.id,s.name)));
+      const roomsDiv=$('#rooms'); roomsDiv.innerHTML=''; cache.rooms.forEach(r=>{ const site=findSite(r.siteId); roomsDiv.appendChild(el('div',{}, `• ${site?site.name:'?'} / ${r.name} `, el('button',{class:'btn',onclick:()=>rename('rooms',r.id,r.name)},'Переименовать'), el('button',{class:'btn',onclick:()=>confirmDelRoom(r.id)},'Удалить'))); });
+      const spotsRoomSel=$('#spots-room'); spotsRoomSel.innerHTML=''; cache.rooms.forEach(r=>spotsRoomSel.appendChild(opt(r.id, `${findSite(r.siteId)?.name || '?'} / ${r.name}`)));
+      const spotsDiv=$('#spots'); spotsDiv.innerHTML=''; cache.spots.forEach(s=>{ const room=findRoom(s.roomId); const site=room?findSite(room.siteId):null; spotsDiv.appendChild(el('div',{}, `• ${site?site.name:'?'} / ${room?room.name:'?'} / ${s.name} `, el('button',{class:'btn',onclick:()=>rename('spots',s.id,s.name)},'Переименовать'), el('button',{class:'btn',onclick:()=>confirmDelSpot(s.id)},'Удалить'))); });
+    }
+
+    async function rename(store, id, oldName){ const name=prompt('Новое имя:', oldName); if(!name) return; await updateDoc(doc(db, store, id), {name}); await refresh(); }
+    async function confirmDelSite(id){ const used = cache.rooms.some(r=>r.siteId===id) || cache.items.some(i=>i.siteId===id); if(used) return alert('Нельзя удалить: есть связанные записи.'); await deleteDoc(doc(db,'sites',id)); await refresh(); }
+    async function confirmDelRoom(id){ const used = cache.spots.some(s=>s.roomId===id) || cache.items.some(i=>i.roomId===id); if(used) return alert('Нельзя удалить: есть связанные записи.'); await deleteDoc(doc(db,'rooms',id)); await refresh(); }
+    async function confirmDelSpot(id){ const used = cache.items.some(i=>i.spotId===id); if(used) return alert('Нельзя удалить: есть связанные вещи.'); await deleteDoc(doc(db,'spots',id)); await refresh(); }
+
+    let editingId=null;
+    function newItem(){ editingId=null; $('#dlg-item-title').textContent='Новая вещь'; $('#item-name').value=''; $('#item-tags').value=''; $('#item-notes').value=''; fillItemSelectors(); $('#dlg-item').showModal(); }
+    async function editItem(id){ const it=cache.items.find(x=>x.id===id); if(!it) return; editingId=id; $('#dlg-item-title').textContent='Редактирование'; fillItemSelectors({siteId:it.siteId,roomId:it.roomId,spotId:it.spotId}); $('#item-name').value=it.name||''; $('#item-tags').value=it.tags||''; $('#item-notes').value=it.notes||''; $('#dlg-item').showModal(); }
+    async function removeItem(id){ if(!confirm('Удалить вещь?')) return; await deleteDoc(doc(db,'items',id)); await refresh(); }
+
+    async function saveItem(){
+      const siteId=$('#item-site').value; const roomId=$('#item-room').value; const spotId=$('#item-spot').value; const name=$('#item-name').value.trim(); const tags=$('#item-tags').value.trim(); const notes=$('#item-notes').value.trim();
+      if(!siteId||!roomId||!spotId||!name) return alert('Заполните объект, помещение, место и название.');
+      const payload = {familyId:FAMILY_ID, siteId, roomId, spotId, name, tags, notes, updatedAt:serverTimestamp()};
+      if(editingId) await updateDoc(doc(db,'items',editingId), payload); else await addDoc(collection(db,'items'), payload);
+      $('#dlg-item').close(); await refresh();
+    }
+
+    async function exportJSON(){
+      const data = {meta:{app:'kudapolozhil',ver:1,exportedAt:new Date().toISOString()}, sites:cache.sites, rooms:cache.rooms, spots:cache.spots, items:cache.items};
+      const blob = new Blob([JSON.stringify(data,null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='kudapolozhil-backup.json'; a.click(); URL.revokeObjectURL(url);
+    }
+    async function importJSON(file){ const text=await file.text(); const data=JSON.parse(text); if(!data||!data.meta) return alert('Неожиданный файл.');
+      const addAll = async (coll, arr)=>{ for(const x of arr||[]){ const {id,...rest}=x; await setDoc(doc(collection(db,coll)), {...rest, familyId:FAMILY_ID}); } };
+      await addAll('sites', data.sites); await addAll('rooms', data.rooms); await addAll('spots', data.spots); await addAll('items', data.items); await refresh(); }
+
+    document.getElementById('btn-add').addEventListener('click', newItem);
+    document.getElementById('btn-manage').addEventListener('click', ()=>document.getElementById('dlg-struct').showModal());
+    document.getElementById('btn-export').addEventListener('click', exportJSON);
+    document.getElementById('importFile').addEventListener('change', e=>{ if(e.target.files[0]) importJSON(e.target.files[0]); });
+    document.getElementById('q').addEventListener('input', renderList);
+  </script>
+</body>
+</html>
